@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The host gate is called as `gate("default")`, the key of the connector's Search Console write window. `WRITE_CONTRACT = 2`; `register_writes` raises `TypeError("gate must accept the key")` for a gate that cannot take one argument.
+
+- Add the write tool `submit_sitemap`: 1 to 10 sitemap URLs, a dry run that reads the live sitemap list and one confirm token for the list. The confirmed call submits the URLs in order, never retries, and stops at the first failure with `submitted`, `failed_url` and `not_attempted`; a changed `lastSubmitted` on any listed entry is `conflict`.
+
 - `delete_sitemap` keeps `cache_warning` on every HTTP failure. A 400, 404 or 429 after the request was sent used to drop it, so a failed cache invalidation went unreported.
 
 ## [0.3.0] - 2026-11-10

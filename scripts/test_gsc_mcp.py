@@ -490,7 +490,7 @@ def test_tool_runs_through_the_sdk(rec):
 def test_read_tools_never_reference_write_functions_or_scopes():
     read_part = "\n".join(inspect.getsource(spec.fn) for spec in gsc_mcp.TOOLS)
     assert all(f"def {spec.fn.__name__}(" in read_part for spec in gsc_mcp.TOOLS)
-    markers = ("_confirm_write", "SCOPES_WRITE", "write=True", "_send_delete", "_confirmed",
+    markers = ("_confirm_write", "SCOPES_WRITE", "write=True", "_send_sitemap", "_confirmed",
                "_get_service", "_WRITE_SCOPE", ".execute(", "_issue(", "_invalidate_inventory")
     for name in WRITE_FUNCTIONS + markers:
         assert name not in read_part
@@ -1502,10 +1502,12 @@ SITEMAP_ENTRY_PATH = "/webmasters/v3/sites/sc-domain:example.com/sitemaps/" + SI
 class Gate:
     def __init__(self, refusal=None):
         self.calls = 0
+        self.keys = []
         self.refusal = refusal
 
-    def __call__(self):
+    def __call__(self, key):
         self.calls += 1
+        self.keys.append(key)
         return self.refusal
 
 
@@ -1613,6 +1615,7 @@ def test_gate_refusal_is_returned_unchanged_and_keeps_the_token(rec):
     gate = Gate(refusal)
     token = delete(gate)["confirm"]
     assert delete(gate, confirm=token) == refusal
+    assert gate.keys == ["default"]
     assert deletes(rec) == 0
     gate.refusal = None
     assert delete(gate, confirm=token)["deleted"] is True
@@ -1673,22 +1676,30 @@ def test_bad_delete_targets_are_rejected_before_any_request(rec, kwargs):
     assert rec.operations == []
 
 
-def test_register_writes_adds_the_destructive_tool_without_a_gate_argument():
+def test_register_writes_adds_the_write_tools_without_a_gate_argument():
     server = MCPServer("test")
-    assert gsc_mcp.register_writes(server, Gate(), "gsc_") == 1
-    (tool,) = asyncio.run(server.list_tools())
-    assert tool.name == "gsc_delete_sitemap" and tool.title
-    assert hints(tool)["readOnlyHint"] is False
-    assert hints(tool)["destructiveHint"] is True
-    assert hints(tool)["idempotentHint"] is False
-    assert hints(tool)["openWorldHint"] is True
-    assert set(schema(tool)["properties"]) == {"site_url", "sitemap_url", "confirm"}
-    assert "webmasters" in tool.description
+    assert gsc_mcp.register_writes(server, Gate(), "gsc_") == 2
+    tools = {t.name: t for t in asyncio.run(server.list_tools())}
+    assert set(tools) == {"gsc_submit_sitemap", "gsc_delete_sitemap"}
+    for tool in tools.values():
+        assert tool.title and "webmasters" in tool.description
+        assert hints(tool)["readOnlyHint"] is False
+        assert hints(tool)["idempotentHint"] is False
+        assert hints(tool)["openWorldHint"] is True
+    assert hints(tools["gsc_delete_sitemap"])["destructiveHint"] is True
+    assert hints(tools["gsc_submit_sitemap"])["destructiveHint"] is False
+    assert set(schema(tools["gsc_delete_sitemap"])["properties"]) == {
+        "site_url", "sitemap_url", "confirm"}
+    assert set(schema(tools["gsc_submit_sitemap"])["properties"]) == {
+        "site_url", "sitemap_urls", "confirm"}
 
 
-def test_register_writes_needs_a_callable_gate():
+def test_register_writes_needs_a_gate_that_takes_the_key():
     with pytest.raises(TypeError):
         gsc_mcp.register_writes(MCPServer("test"), None)
+    with pytest.raises(TypeError, match="gate must accept the key"):
+        gsc_mcp.register_writes(MCPServer("test"), lambda: None)
+    assert gsc_mcp.WRITE_CONTRACT == 2
 
 
 def test_write_tool_runs_through_the_sdk(rec):
@@ -1815,3 +1826,165 @@ def test_nat64_answer_for_a_private_address_is_never_fetched(rec):
     rec.dns["nat64.example"] = [["64:ff9b::a00:5"]]
     out = TOOL_FNS["structured_data"](url="https://nat64.example/products/widget")
     assert out["error"] == "invalid_argument" and rec.connections == []
+
+
+NEW_SITEMAP = "https://example.com/new.xml"
+SITEMAPS_PATH = "/webmasters/v3/sites/sc-domain:example.com/sitemaps"
+
+
+def submit_server(rec, answers=None):
+    state = {"listed": [dict(entry) for entry in SITEMAPS]}
+
+    def respond(channel, method, url):
+        if channel != "google" or "/sitemaps" not in url:
+            return None
+        if method == "GET":
+            return ok({"sitemap": state["listed"]})
+        if method == "PUT":
+            from urllib.parse import unquote
+
+            feedpath = unquote(urlsplit(url).path).split("/sitemaps/", 1)[1]
+            return (answers or {}).get(feedpath, (204, {}, b""))
+        return None
+
+    rec.respond = respond
+    return state
+
+
+def submits(rec):
+    return [path.split("/sitemaps/", 1)[1] for m, path in sitemap_calls(rec) if m == "PUT"]
+
+
+def submit(gate, **kwargs):
+    return gsc_mcp.submit_sitemap(
+        **{"site_url": SITE, "sitemap_urls": [SITEMAP_URL, NEW_SITEMAP], **kwargs}, gate=gate)
+
+
+def test_submit_dry_run_reads_the_list_once_and_sends_nothing(rec):
+    submit_server(rec)
+    gate = Gate()
+    out = submit(gate)
+    assert out["dry_run"] is True and out["confirm_expires_in"] == 600
+    assert re.fullmatch(r"[0-9a-f]{32}", out["confirm"])
+    assert [row["sitemap_url"] for row in out["sitemaps"]] == [SITEMAP_URL, NEW_SITEMAP]
+    assert out["sitemaps"][0]["current"]["last_submitted"] == "2026-09-01T00:00:00Z"
+    assert out["sitemaps"][1]["current"] is None
+    from urllib.parse import unquote
+
+    assert [(m, unquote(urlsplit(u).path)) for c, m, u in rec.operations] == [
+        ("GET", SITEMAPS_PATH)]
+    assert gate.calls == 0
+    assert set(rec.credential_writes) == {False}
+
+
+def test_confirmed_submit_sends_each_sitemap_once_in_order(rec, caplog, tmp_cache_dir):
+    submit_server(rec)
+    gsc_utils.cache_set([SITEMAP_ENTRY], "sitemaps", SITE)
+    gate = Gate()
+    token = submit(gate)["confirm"]
+    caplog.set_level(logging.INFO, logger="gsc_mcp")
+    out = submit(gate, confirm=token)
+    assert out == {"dry_run": False, "site_url": SITE,
+                   "sitemap_urls": [SITEMAP_URL, NEW_SITEMAP],
+                   "submitted": [SITEMAP_URL, NEW_SITEMAP], "rows_returned": 2,
+                   "complete": True}
+    assert submits(rec) == [SITEMAP_URL, NEW_SITEMAP]
+    assert gate.keys == ["default"]
+    assert gsc_utils.cache_get("sitemaps", SITE) is None
+    lines = [r.getMessage() for r in caplog.records if " write " in r.getMessage()]
+    assert lines == [f"gsc write submit_sitemap {SITE} outcome=ok"]
+    assert token not in caplog.text
+    assert submit(gate, confirm=token)["error"] == "invalid_argument"
+    assert len(submits(rec)) == 2
+    assert rec.forbidden_calls == []
+
+
+def test_submit_stops_at_the_first_failure_and_lists_what_went_out(rec, caplog):
+    third = "https://example.com/third.xml"
+    submit_server(rec, {NEW_SITEMAP: (400, {}, b'{"error": {"code": 400}}')})
+    gate = Gate()
+    urls = [SITEMAP_URL, NEW_SITEMAP, third]
+    token = submit(gate, sitemap_urls=urls)["confirm"]
+    caplog.set_level(logging.INFO, logger="gsc_mcp")
+    out = submit(gate, sitemap_urls=urls, confirm=token)
+    assert out["error"] == "invalid_argument" and out["dry_run"] is False
+    assert out["submitted"] == [SITEMAP_URL]
+    assert out["failed_url"] == NEW_SITEMAP and out["not_attempted"] == [third]
+    assert submits(rec) == [SITEMAP_URL, NEW_SITEMAP]
+    assert rec.sleeps == []
+    assert f"gsc write submit_sitemap {SITE} outcome=invalid_argument" in caplog.text
+    assert submit(gate, sitemap_urls=urls, confirm=token)["error"] == "invalid_argument"
+    assert len(submits(rec)) == 2
+
+
+def test_submit_server_error_may_have_applied(rec):
+    submit_server(rec, {SITEMAP_URL: (503, {}, b"{}")})
+    gate = Gate()
+    out = submit(gate, confirm=submit(gate)["confirm"])
+    assert out["error"] == "upstream_error" and "list_sitemaps" in out["hint"]
+    assert "submitted" not in out and submits(rec) == [SITEMAP_URL]
+
+
+def test_submit_conflicts_when_an_entry_changed(rec):
+    state = submit_server(rec)
+    gate = Gate()
+    token = submit(gate)["confirm"]
+    state["listed"].append({"path": NEW_SITEMAP, "lastSubmitted": "2026-10-02T00:00:00Z"})
+    assert submit(gate, confirm=token)["error"] == "conflict"
+    assert submits(rec) == []
+
+
+def test_submit_gate_refusal_keeps_the_token(rec):
+    submit_server(rec)
+    refusal = {"error": "writes_disabled", "hint": "open a write window"}
+    gate = Gate(refusal)
+    token = submit(gate)["confirm"]
+    assert submit(gate, confirm=token) == refusal
+    assert submits(rec) == []
+    gate.refusal = None
+    assert submit(gate, confirm=token)["submitted"] == [SITEMAP_URL, NEW_SITEMAP]
+
+
+def test_submit_token_is_bound_to_the_list(rec):
+    submit_server(rec)
+    gate = Gate()
+    token = submit(gate)["confirm"]
+    assert submit(gate, sitemap_urls=[SITEMAP_URL], confirm=token)["error"] == "invalid_argument"
+    assert submits(rec) == []
+
+
+@pytest.mark.parametrize("urls", [
+    [], SITEMAP_URL, ["sitemap.xml"], [SITEMAP_URL, SITEMAP_URL],
+    [f"https://example.com/{i}.xml" for i in range(11)],
+])
+def test_bad_submit_lists_are_rejected_before_any_request(rec, urls):
+    out = submit(Gate(), sitemap_urls=urls)
+    assert out["error"] == "invalid_argument"
+    assert rec.operations == []
+    assert "example.com/" not in out["hint"]
+
+
+def test_submit_failure_building_the_write_service_still_lists_what_went_out(rec, monkeypatch):
+    submit_server(rec)
+    gate = Gate()
+    third = "https://example.com/third.xml"
+    urls = [SITEMAP_URL, NEW_SITEMAP, third]
+    token = submit(gate, sitemap_urls=urls)["confirm"]
+    real = gsc_admin._get_service
+    built = []
+
+    def flaky(write=False):
+        if write:
+            built.append(1)
+            if len(built) == 2:
+                raise RuntimeError("discovery broke for owner@example.com")
+        return real(write)
+
+    monkeypatch.setattr(gsc_admin, "_get_service", flaky)
+    out = submit(gate, sitemap_urls=urls, confirm=token)
+    assert out["error"] == "upstream_error"
+    assert out["submitted"] == [SITEMAP_URL]
+    assert out["failed_url"] == NEW_SITEMAP and out["not_attempted"] == [third]
+    assert "owner@example.com" not in json.dumps(out)
+    assert submits(rec) == [SITEMAP_URL]
+    assert submit(gate, sitemap_urls=urls, confirm=token)["error"] == "invalid_argument"
