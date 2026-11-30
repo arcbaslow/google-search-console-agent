@@ -10,8 +10,8 @@ Claude Code loads `skills/gsc/SKILL.md` as the top-level router. It
 exposes `/gsc <command>` and routes to:
 
 - `gsc-sitemaps` is the only skill with write surfaces (sitemap CRUD, site CRUD).
-  Outside the skills, `scripts/gsc_mcp.py` exposes one write tool to MCP hosts,
-  `delete_sitemap`, through `register_writes`.
+  Outside the skills, `scripts/gsc_mcp.py` exposes two write tools to MCP hosts,
+  `submit_sitemap` and `delete_sitemap`, through `register_writes`.
 
 The `gsc-audit` skill calls `scripts/gsc_audit.py` directly - it's a
 deterministic mechanical orchestrator. For richer LLM-driven analysis

@@ -2,8 +2,8 @@
 
 register(server, prefix) adds the read tools, which never change anything on Google
 or on the inspected sites and request only the read-only Search Console scope.
-register_writes(server, gate, prefix) adds delete_sitemap, which needs the
-`webmasters` scope and a dry run followed by a confirmed call. main() serves the
+register_writes(server, gate, prefix) adds submit_sitemap and delete_sitemap, which
+need the `webmasters` scope and a dry run followed by a confirmed call. main() serves the
 read tools over stdio. Tool outputs pass through the repo's PII scrubber, and
 failures come back as {"error": <category>, "hint": ...} instead of raised exceptions.
 """
@@ -38,6 +38,7 @@ import gsc_psi
 import gsc_structured_data
 from gsc_utils import (
     ApiReadError,
+    execute_read,
     http_error_details,
     normalize_site_url,
     pagespeed_api_key,
@@ -608,8 +609,10 @@ def crux_history(url_or_origin: str, form_factor: str | None = None) -> dict[str
             "complete": True}
 
 
+WRITE_CONTRACT = 2
 CONFIRM_TTL_SECONDS = 600
 MAX_PENDING_CONFIRMS = 100
+MAX_SUBMIT_SITEMAPS = 10
 _CONFIRM_RE = re.compile(r"[0-9a-f]{32}")
 _WRITE_SCOPE = gsc_auth.SCOPES_WRITE[0]
 _STALE_CONFIRM = (
@@ -617,24 +620,24 @@ _STALE_CONFIRM = (
     "was sent. Call again without confirm for a new dry run, check it, then confirm."
 )
 _CONFIRM_HINT = (
-    "Nothing was sent. Check the sitemap entry. To delete it, repeat the call with identical "
-    "arguments plus confirm within 10 minutes; a token works once."
+    "Nothing was sent. Check the sitemap entries. To apply the change, repeat the call with "
+    "identical arguments plus confirm within 10 minutes; a token works once."
 )
 _CONFLICT_HINT = (
     "The sitemap entry changed since the dry run. Nothing was sent. Run the dry run again."
 )
 _WRITE_AUTH_HINT = (
-    f"delete_sitemap needs credentials with the {_WRITE_SCOPE} scope (the read tools only need "
+    f"Sitemap writes need credentials with the {_WRITE_SCOPE} scope (the read tools only need "
     "webmasters.readonly). Run: " + gsc_auth.adc_command(write=True)
 )
 _WRITE_DENIED_HINT = (
-    f"Search Console refused the delete. The credentials need the {_WRITE_SCOPE} scope, not "
-    "only webmasters.readonly, and the account needs permission to manage sitemaps on this "
-    "property. To grant the scope run: " + gsc_auth.adc_command(write=True)
+    f"Search Console refused the sitemap change. The credentials need the {_WRITE_SCOPE} "
+    "scope, not only webmasters.readonly, and the account needs permission to manage sitemaps "
+    "on this property. To grant the scope run: " + gsc_auth.adc_command(write=True)
 )
 _MAYBE_APPLIED_HINT = (
-    "The delete request failed or timed out after it was sent, so the sitemap may already be "
-    "deleted. Call list_sitemaps before trying again."
+    "The sitemap request failed or timed out after it was sent, so it may already be "
+    "applied. Call list_sitemaps before trying again."
 )
 _pending: dict[str, tuple[str, str | None, float]] = {}
 _pending_lock = threading.Lock()
@@ -662,8 +665,8 @@ def _check_confirm(confirm: Any) -> None:
         raise _ToolError("invalid_argument", _STALE_CONFIRM)
 
 
-def _refusal(gate: Callable[[], Any]) -> dict[str, Any] | None:
-    refusal = gate()
+def _refusal(gate: Callable[[str], Any]) -> dict[str, Any] | None:
+    refusal = gate("default")
     if refusal is None:
         return None
     if isinstance(refusal, dict):
@@ -700,7 +703,7 @@ def _confirmed(token: str, digest: str, fingerprint: str | None, tool: str, targ
 
 
 def _forget_sitemaps(site: str) -> dict[str, Any]:
-    """Failure paths: the delete did not necessarily succeed, so the warning must not say it did."""
+    """Failure paths: the write did not necessarily succeed, so the warning must not say it did."""
     extra = gsc_admin._invalidate_inventory({}, ("sitemaps", site))
     if "cache_warning" in extra:
         extra["cache_warning"] = ("Local sitemap cache invalidation failed. Cached reads may be "
@@ -708,14 +711,14 @@ def _forget_sitemaps(site: str) -> dict[str, Any]:
     return extra
 
 
-def _send_delete(site: str, feedpath: str) -> None:
-    """One sitemaps.delete, not retried by this module: a failure after sending may have
-    been applied. Once the request may have gone out, the cached sitemap list is dropped
-    whatever the outcome."""
+def _send_sitemap(method: str, site: str, feedpath: str) -> None:
+    """One sitemaps.delete or sitemaps.submit, not retried by this module: a failure after
+    sending may have been applied. Once the request may have gone out, the cached sitemap list
+    is dropped whatever the outcome."""
     from googleapiclient.errors import HttpError
 
     try:
-        request = gsc_admin._get_service(write=True).sitemaps().delete(
+        request = getattr(gsc_admin._get_service(write=True).sitemaps(), method)(
             siteUrl=site, feedpath=feedpath)
     except Exception as exc:
         if _is_auth_failure(exc):
@@ -752,7 +755,7 @@ def delete_sitemap(
     sitemap_url: str,
     confirm: str | None = None,
     *,
-    gate: Callable[[], Any],
+    gate: Callable[[str], Any],
 ) -> dict[str, Any]:
     site = normalize_site_url(_site(site_url))
     _http_url(sitemap_url, "sitemap_url")
@@ -771,10 +774,72 @@ def delete_sitemap(
     if refusal is not None:
         return refusal
     _confirmed(confirm, digest, fingerprint, "delete_sitemap", site,
-               lambda: _send_delete(site, sitemap_url))
+               lambda: _send_sitemap("delete", site, sitemap_url))
     out = gsc_admin._invalidate_inventory(
         {"dry_run": False, **head, "deleted": True}, ("sitemaps", site))
     return {**out, "rows_returned": 1, "complete": True}
+
+
+@_guarded
+def submit_sitemap(
+    site_url: str,
+    sitemap_urls: list[str],
+    confirm: str | None = None,
+    *,
+    gate: Callable[[str], Any],
+) -> dict[str, Any]:
+    site = normalize_site_url(_site(site_url))
+    if not isinstance(sitemap_urls, list) or not 1 <= len(sitemap_urls) <= MAX_SUBMIT_SITEMAPS:
+        raise ValueError(f"sitemap_urls must be a list of 1 to {MAX_SUBMIT_SITEMAPS} URLs")
+    for url in sitemap_urls:
+        _http_url(url, "each sitemap URL")
+    if len(set(sitemap_urls)) != len(sitemap_urls):
+        raise ValueError("sitemap_urls must not repeat a URL")
+    _check_confirm(confirm)
+    # Live, not the cached list: a change by someone else between the dry run and the
+    # confirmed call must reach the fingerprint.
+    listed = execute_read(gsc_admin._get_service().sitemaps().list(siteUrl=site))
+    current = {s.get("path"): s for s in listed.get("sitemap", [])}
+    fingerprint = _digest({url: (current.get(url) or {}).get("lastSubmitted")
+                           for url in sitemap_urls})
+    head = {"site_url": site, "sitemap_urls": sitemap_urls}
+    digest = _digest({"tool": "submit_sitemap", **head})
+    if confirm is None:
+        rows = [{"sitemap_url": url,
+                 "current": _sitemap_row(current[url]) if url in current else None}
+                for url in sitemap_urls]
+        return {"dry_run": True, **head, "sitemaps": rows,
+                "confirm": _issue(digest, fingerprint),
+                "confirm_expires_in": CONFIRM_TTL_SECONDS, "hint": _CONFIRM_HINT}
+    refusal = _refusal(gate)
+    if refusal is not None:
+        return refusal
+    submitted: list[str] = []
+
+    def send() -> None:
+        for url in sitemap_urls:
+            try:
+                _send_sitemap("submit", site, url)
+            except _NotSent as exc:
+                if submitted:
+                    # Earlier sitemaps went out, so _confirmed must not put the token back.
+                    raise _ToolError(exc.result["error"], exc.result["hint"]) from None
+                raise
+            submitted.append(url)
+
+    try:
+        _confirmed(confirm, digest, fingerprint, "submit_sitemap", site, send)
+    except Exception as exc:
+        if not submitted:
+            raise
+        error = (exc.result if isinstance(exc, _ToolError)
+                 else _error("upstream_error", f"Unexpected {type(exc).__name__}."))
+        return {**error, "dry_run": False, "site_url": site, "submitted": submitted,
+                "failed_url": sitemap_urls[len(submitted)],
+                "not_attempted": sitemap_urls[len(submitted) + 1:]}
+    out = gsc_admin._invalidate_inventory(
+        {"dry_run": False, **head, "submitted": submitted}, ("sitemaps", site))
+    return {**out, "rows_returned": len(submitted), "complete": True}
 
 
 class ToolSpec(NamedTuple):
@@ -896,6 +961,20 @@ def register(server: Any, prefix: str = "") -> int:
 
 WRITE_TOOLS: tuple[ToolSpec, ...] = (
     ToolSpec(
+        "submit_sitemap",
+        "Submit Search Console sitemaps",
+        "Submit 1 to 10 sitemaps to a Google Search Console property, after a dry run. "
+        "sitemap_urls are full sitemap URLs on the property. A call without confirm submits "
+        "nothing: it reads the property's sitemap list and returns each URL with its current "
+        "entry (null when not yet submitted) and one single-use confirm token for the list, "
+        "valid for 10 minutes. The identical call with that token submits the URLs in order, "
+        "once each, and stops at the first failure, returning submitted, failed_url and "
+        "not_attempted with the error. If any of the entries changed in between, nothing is "
+        "sent and the result is conflict. Submitting asks Google to fetch the sitemap; it does "
+        f"not guarantee indexing. Needs credentials with the {_WRITE_SCOPE} scope.",
+        submit_sitemap,
+    ),
+    ToolSpec(
         "delete_sitemap",
         "Delete a Search Console sitemap",
         "Delete a sitemap from a Google Search Console property's Sitemaps report, after a dry "
@@ -910,7 +989,7 @@ WRITE_TOOLS: tuple[ToolSpec, ...] = (
 )
 
 
-def _bind_gate(fn: Callable[..., Any], gate: Callable[[], Any]) -> Callable[..., Any]:
+def _bind_gate(fn: Callable[..., Any], gate: Callable[[str], Any]) -> Callable[..., Any]:
     def tool(**kwargs: Any) -> Any:
         return fn(**kwargs, gate=gate)
 
@@ -923,19 +1002,24 @@ def _bind_gate(fn: Callable[..., Any], gate: Callable[[], Any]) -> Callable[...,
     return tool
 
 
-def register_writes(server: Any, gate: Callable[[], Any], prefix: str = "") -> int:
-    """Add the write tools to a host FastMCP. gate is called before every confirmed write,
-    never for a dry run, and returns None to allow it or an error dict that the tool returns
-    unchanged. Returns how many tools were added."""
+def register_writes(server: Any, gate: Callable[[str], Any], prefix: str = "") -> int:
+    """Add the write tools to a host FastMCP. gate("default") is called before every
+    confirmed write, never for a dry run, and returns None to allow it or an error dict that
+    the tool returns unchanged. Returns how many tools were added."""
     from mcp.types import ToolAnnotations
 
     if not callable(gate):
         raise TypeError("gate must be a callable that returns None or an error dict")
+    try:
+        inspect.signature(gate).bind(None)
+    except TypeError:
+        raise TypeError("gate must accept the key") from None
     for spec in WRITE_TOOLS:
         server.add_tool(
             _bind_gate(spec.fn, gate), name=prefix + spec.name, title=spec.title,
             description=spec.description,
-            annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True,
+            annotations=ToolAnnotations(readOnlyHint=False,
+                                        destructiveHint=spec.name == "delete_sitemap",
                                         idempotentHint=False, openWorldHint=True))
     return len(WRITE_TOOLS)
 
