@@ -18,7 +18,9 @@ def test_scoped_request(entry, search_type, monkeypatch, capsys):
     service = MagicMock()
     api_query = service.searchanalytics.return_value.query
     ai = {"clicks": 4, "impressions": 140, "ctr": 4 / 140}
-    overall = {"clicks": 22, "impressions": 860, "ctr": 22 / 860, "position": 3}
+    overall = {"clicks": 22, "impressions": 860, "ctr": 22 / 860}
+    if search_type != "discover":
+        overall["position"] = 3
     api_query.return_value.execute.side_effect = [{"rows": [ai]}, {"rows": [overall]}]
     monkeypatch.setattr(gsc_data, "_get_service", lambda: service)
     for scope, row in [("generativeAi", ai), ("overall", overall), ("generativeAi", ai)]:
@@ -93,3 +95,26 @@ def test_unscoped_request_and_result(monkeypatch):
     assert "scope" not in result
     assert result["rows"][0] == {"query": "widget", "clicks": 0, "impressions": 0,
                                  "ctr": 0.0, "position": 0.0}
+
+
+@pytest.mark.parametrize("search_type,current,previous", [
+    ("discover", {}, {}), ("googleNews", {}, {}),
+    ("web", {"position": 2}, {}), ("web", {}, {"position": 3}),
+    ("web", {"position": 2}, {"position": 3}),
+])
+def test_overall_comparison_position(search_type, current, previous, monkeypatch):
+    service = MagicMock()
+    metrics = {"clicks": 5, "impressions": 100, "ctr": 0.05}
+    service.searchanalytics.return_value.query.return_value.execute.side_effect = [
+        {"rows": [metrics | current]}, {"rows": [metrics | previous]}]
+    monkeypatch.setattr(gsc_data, "_get_service", lambda: service)
+    result = gsc_mcp.search_analytics(SITE, scope="overall", search_type=search_type,
+                                      compare_previous=True, **DATES)
+    assert result["comparison_status"] == "ok"
+    assert result["current"]["rows"] == [metrics | current]
+    assert result["previous"]["rows"] == [metrics | previous]
+    expected = {"clicks_change_pct": 0, "impressions_change_pct": 0,
+                "ctr_change_percentage_points": 0}
+    if current and previous:
+        expected["position_change"] = -1
+    assert result["changes"] == expected

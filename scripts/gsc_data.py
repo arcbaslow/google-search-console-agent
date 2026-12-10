@@ -120,7 +120,7 @@ def query(site_url: str, dimensions: list[str] | None = None, days: int = 28,
     cache_args = ("query", site_url, tuple(dims), search_type, row_limit, start_row,
                   filter_expr, data_state, start, end)
     if scope is not None:
-        cache_args += (scope,)
+        cache_args += ("scoped-rows-v2", scope)
     if use_cache:
         cached = cache_get(*cache_args)
         if cached:
@@ -154,8 +154,10 @@ def query(site_url: str, dimensions: list[str] | None = None, days: int = 28,
         item["clicks"] = row.get("clicks", 0)
         item["impressions"] = row.get("impressions", 0)
         item["ctr"] = row.get("ctr", 0.0)
-        if scope != "generativeAi":
+        if scope is None:
             item["position"] = row.get("position", 0.0)
+        elif scope == "overall" and row.get("position") is not None:
+            item["position"] = row["position"]
         rows_out.append(item)
 
     out = {
@@ -220,8 +222,9 @@ def compare_periods(site_url, start_date, end_date, **kw):
             **{f"{key}_change_pct": round((new[key] - old[key]) / old[key] * 100, 2)
                if old[key] else None for key in ("clicks", "impressions")},
             "ctr_change_percentage_points": round((new["ctr"] - old["ctr"]) * 100, 4),
-            "position_change": round(new["position"] - old["position"], 4),
         }
+        if "position" in new and "position" in old:
+            result["changes"]["position_change"] = round(new["position"] - old["position"], 4)
         result["comparison_status"] = "ok"
     return result
 

@@ -102,7 +102,9 @@ Use the date range parameters for date filtering. Explicit scopes appear in the
 result's `scope` field and use separate cache entries. Overall already includes AI:
 if AI has 4 clicks and 140 impressions and overall has 22 and 860 with the same
 filters, the total is 22 clicks and 860 impressions. Previous-period comparisons
-and audits use overall performance.
+and audits use overall performance. Explicit overall reports include position only
+when the API returns it. Discover and Google News omit it. A previous-period
+comparison includes position change only when both periods have a position.
 
 See the [query reference](https://developers.google.com/webmaster-tools/v1/searchanalytics/query)
 and Google's AI report guides for [Search](https://support.google.com/webmasters/answer/16984139)
