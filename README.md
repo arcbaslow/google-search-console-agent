@@ -87,6 +87,27 @@ python scripts/gsc_data.py --site example.com --queries --days 28 --rows 100 --j
 
 The OAuth desktop-client fallback is `gsc_auth.py --oauth --client-secret-file client.json`.
 
+### Generative AI Search Analytics
+
+Run `python scripts/gsc_data.py --site example.com --report --scope generativeAi --json`
+or call the MCP `search_analytics` tool with `scope="generativeAi"` for aggregate
+clicks, impressions and CTR. AI rows omit average position. Data starts May 18, 2026.
+
+| Search type | Group by | Filter by |
+| --- | --- | --- |
+| `web`, `webMultimodal` | page, country, date, device | page, country, device |
+| `discover` | page, country, date | page, country |
+
+Use the date range parameters for date filtering. Explicit scopes appear in the
+result's `scope` field and use separate cache entries. Overall already includes AI:
+if AI has 4 clicks and 140 impressions and overall has 22 and 860 with the same
+filters, the total is 22 clicks and 860 impressions. Previous-period comparisons
+and audits use overall performance.
+
+See the [query reference](https://developers.google.com/webmaster-tools/v1/searchanalytics/query)
+and Google's AI report guides for [Search](https://support.google.com/webmasters/answer/16984139)
+and [Discover](https://support.google.com/webmasters/answer/16983858).
+
 ## Example output
 
 ![Search Console audit rendered from synthetic search and performance findings](assets/screenshot.png)
