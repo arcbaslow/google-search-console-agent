@@ -369,6 +369,7 @@ def search_analytics(
     limit: int = 100,
     days: int = 28,
     compare_previous: bool = False,
+    scope: str | None = None,
 ) -> dict[str, Any]:
     site = _site(site_url)
     if compare_previous:
@@ -377,12 +378,14 @@ def search_analytics(
                 "compare_previous needs start_date and end_date, no dimensions and start_row 0")
         result = gsc_data.compare_periods(
             site, start_date, end_date, search_type=search_type, data_state=data_state,
-            filter_expr=filter_expr)
+            filter_expr=filter_expr, scope=scope)
         returned = len(result["current"]["rows"]) + len(result["previous"]["rows"])
         return {**result, "rows_returned": returned, "complete": True}
     limit = _limit(limit, SEARCH_ANALYTICS_MAX)
+    if dimensions is None:
+        dimensions = [] if scope == "generativeAi" else ["query"]
     result = gsc_data.query(
-        site, dimensions=["query"] if dimensions is None else dimensions, days=days,
+        site, dimensions=dimensions, days=days, scope=scope,
         search_type=search_type, row_limit=limit, start_row=start_row,
         filter_expr=filter_expr, data_state=data_state, start_date=start_date,
         end_date=end_date)
@@ -866,7 +869,9 @@ TOOLS: tuple[ToolSpec, ...] = (
         "position by query, page, country, device, date or searchAppearance, with an optional "
         "filter and previous-period comparison. Dates are inclusive YYYY-MM-DD in Pacific Time; "
         "omit both to use the last `days` (default 28) ending three days ago. dimensions defaults to "
-        "[\"query\"]; pass [] for aggregate totals. filter_expr is \"<dimension> <op> <value>\" "
+        "[\"query\"]; pass [] for aggregate totals. scope=generativeAi defaults to totals and omits position. "
+        "It supports web, webMultimodal and discover. Group by page, country, date or (Search only) "
+        "device. Filter by those dimensions except date. Overall includes AI. Comparison requires overall. filter_expr is \"<dimension> <op> <value>\" "
         "with op =, !=, CONTAINS, NOT_CONTAINS, INCLUDING_REGEX or EXCLUDING_REGEX. "
         "compare_previous returns aggregate totals against the adjacent equal period and needs "
         "both dates, no dimensions and start_row 0. Rows are the top rows Search Console "

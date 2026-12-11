@@ -42,6 +42,8 @@ _FILTER_RE = re.compile(
 
 DIMENSIONS = {"query", "page", "country", "device", "searchAppearance", "date", "hour"}
 SEARCH_TYPES = {"web", "image", "video", "news", "discover", "googleNews"}
+AI_SEARCH_TYPES = {"web", "webMultimodal", "discover"}
+SCOPES = {"overall", "generativeAi"}
 DATA_STATES = {"all", "final", "hourly_all"}
 
 
@@ -77,15 +79,28 @@ def query(site_url: str, dimensions: list[str] | None = None, days: int = 28,
           search_type: str = "web", row_limit: int = 1000, start_row: int = 0,
           filter_expr: str | None = None, data_state: str = "final",
           use_cache: bool = True, start_date: str | None = None,
-          end_date: str | None = None) -> dict[str, Any]:
+          end_date: str | None = None, scope: str | None = None) -> dict[str, Any]:
     """Run a search analytics query. Returns flattened rows with the requested
-    dimensions plus the four metrics."""
+    dimensions and available metrics."""
     site_url = normalize_site_url(site_url)
     dims = dimensions or []
     for d in dims:
         if d not in DIMENSIONS:
             raise ValueError(f"unknown dimension {d!r}; expected one of {sorted(DIMENSIONS)}")
-    if search_type not in SEARCH_TYPES:
+    if scope is not None and scope not in SCOPES:
+        raise ValueError(f"scope must be one of {sorted(SCOPES)}")
+    parsed_filter = parse_filter(filter_expr)
+    if scope == "generativeAi":
+        if search_type not in AI_SEARCH_TYPES:
+            raise ValueError(f"generativeAi requires search_type in {sorted(AI_SEARCH_TYPES)}")
+        filter_dims = {"country", "page"}
+        if search_type != "discover":
+            filter_dims.add("device")
+        if set(dims) - (filter_dims | {"date"}):
+            raise ValueError(f"unsupported generativeAi dimensions for {search_type}")
+        if parsed_filter and parsed_filter["dimension"] not in filter_dims:
+            raise ValueError(f"unsupported generativeAi filter dimension for {search_type}")
+    elif search_type not in SEARCH_TYPES and not (scope == "overall" and search_type == "webMultimodal"):
         raise ValueError(f"search_type must be one of {sorted(SEARCH_TYPES)}")
     if data_state not in DATA_STATES:
         raise ValueError(f"data_state must be one of {sorted(DATA_STATES)}")
@@ -104,6 +119,8 @@ def query(site_url: str, dimensions: list[str] | None = None, days: int = 28,
     start, end = resolve_dates(days, start_date, end_date)
     cache_args = ("query", site_url, tuple(dims), search_type, row_limit, start_row,
                   filter_expr, data_state, start, end)
+    if scope is not None:
+        cache_args += ("scoped-rows-v2", scope)
     if use_cache:
         cached = cache_get(*cache_args)
         if cached:
@@ -121,10 +138,10 @@ def query(site_url: str, dimensions: list[str] | None = None, days: int = 28,
         "type": search_type,
         "dataState": data_state,
     }
-    if filter_expr:
-        f = parse_filter(filter_expr)
-        if f:
-            body["dimensionFilterGroups"] = [{"groupType": "and", "filters": [f]}]
+    if scope is not None:
+        body["scope"] = scope
+    if parsed_filter:
+        body["dimensionFilterGroups"] = [{"groupType": "and", "filters": [parsed_filter]}]
 
     service = _get_service()
     resp = execute_read(service.searchanalytics().query(siteUrl=site_url, body=body))
@@ -137,7 +154,10 @@ def query(site_url: str, dimensions: list[str] | None = None, days: int = 28,
         item["clicks"] = row.get("clicks", 0)
         item["impressions"] = row.get("impressions", 0)
         item["ctr"] = row.get("ctr", 0.0)
-        item["position"] = row.get("position", 0.0)
+        if scope is None:
+            item["position"] = row.get("position", 0.0)
+        elif scope == "overall" and row.get("position") is not None:
+            item["position"] = row["position"]
         rows_out.append(item)
 
     out = {
@@ -153,6 +173,8 @@ def query(site_url: str, dimensions: list[str] | None = None, days: int = 28,
         "metadata": resp.get("metadata") or {},
         "date_timezone": "America/Los_Angeles",
     }
+    if scope is not None:
+        out["scope"] = scope
     out = scrub_pii(out)
     if use_cache:
         cache_set(out, *cache_args)
@@ -178,6 +200,8 @@ def resolve_dates(days=28, start_date=None, end_date=None):
 
 def compare_periods(site_url, start_date, end_date, **kw):
     """Two explicit aggregate queries, not a sum of truncated top rows."""
+    if kw.get("scope") == "generativeAi":
+        raise ValueError("previous-period comparison is unavailable for generativeAi")
     if kw.get("dimensions") or kw.get("start_row", 0) != 0 or "row_limit" in kw:
         raise ValueError("comparison requires ungrouped totals, start_row 0 and its fixed row limit")
     start, end = resolve_dates(start_date=start_date, end_date=end_date)
@@ -198,8 +222,9 @@ def compare_periods(site_url, start_date, end_date, **kw):
             **{f"{key}_change_pct": round((new[key] - old[key]) / old[key] * 100, 2)
                if old[key] else None for key in ("clicks", "impressions")},
             "ctr_change_percentage_points": round((new["ctr"] - old["ctr"]) * 100, 4),
-            "position_change": round(new["position"] - old["position"], 4),
         }
+        if "position" in new and "position" in old:
+            result["changes"]["position_change"] = round(new["position"] - old["position"], 4)
         result["comparison_status"] = "ok"
     return result
 
@@ -240,7 +265,7 @@ def main():
     parser.add_argument("--appearance", action="store_true")
     parser.add_argument("--timeseries", action="store_true")
     parser.add_argument("--report", action="store_true",
-                        help="Custom query (needs --dimensions)")
+                        help="Custom query (omit --dimensions for totals)")
     parser.add_argument("--dimensions", help="Comma-separated dimensions for --report")
     parser.add_argument("--filter", help="Optional filter: '<dim> <op> <value>'")
     parser.add_argument("--days", type=int, default=28)
@@ -250,6 +275,8 @@ def main():
     parser.add_argument("--rows", type=int, default=100, help="Rows per request (1-25000)")
     parser.add_argument("--start-row", type=int, default=0,
                         help="Zero-based offset for one request; no automatic pagination")
+    parser.add_argument("--scope", choices=sorted(SCOPES),
+                        help="Performance scope. Overall includes generativeAi. AI reports omit position.")
     parser.add_argument("--search-type", default="web")
     parser.add_argument("--data-state", default="final", choices=sorted(DATA_STATES))
     parser.add_argument("--no-cache", action="store_true")
@@ -259,6 +286,7 @@ def main():
     use_cache = not args.no_cache
     kw = {
         "use_cache": use_cache,
+        "scope": args.scope,
         "search_type": args.search_type,
         "data_state": args.data_state,
         "filter_expr": args.filter,
