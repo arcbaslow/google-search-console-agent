@@ -564,9 +564,9 @@ def test_compare_previous_makes_two_aggregate_queries(rec):
     assert (current["startDate"], current["endDate"]) == ("2026-09-08", "2026-09-14")
     assert (previous["startDate"], previous["endDate"]) == ("2026-09-01", "2026-09-07")
     assert current["dimensions"] == [] and current["rowLimit"] == 1
-    assert out["comparison_status"] == "ok"
+    assert out["comparison_status"] == "provisional"
     assert out["changes"]["clicks_change_pct"] == 0.0
-    assert out["rows_returned"] == 2 and out["complete"] is True
+    assert out["rows_returned"] == 2 and out["complete"] is False
 
 
 @pytest.mark.parametrize("kwargs", [
@@ -1988,3 +1988,44 @@ def test_submit_failure_building_the_write_service_still_lists_what_went_out(rec
     assert "owner@example.com" not in json.dumps(out)
     assert submits(rec) == [SITEMAP_URL]
     assert submit(gate, sitemap_urls=urls, confirm=token)["error"] == "invalid_argument"
+
+
+@pytest.mark.parametrize("entry", ["cli", "mcp"])
+@pytest.mark.parametrize("clicks,state,status,delta", [
+    (50, "final", "provisional", -28.57),
+    (70, "final", "provisional", 0.0),
+    (None, "final", "unavailable", None),
+    (50, "all", "partial_data_possible", None),
+])
+def test_aggregate_coverage_contract(rec, monkeypatch, capsys, entry, clicks, state, status, delta):
+    totals = iter([clicks, 70])
+
+    def respond(channel, method, url):
+        total = next(totals)
+        return 200, {}, as_json({} if total is None else {"rows": [{**SEARCH_ROWS[0], "clicks": total}]})
+
+    rec.respond = respond
+    args = {**SWEEP["search_analytics"][1], "filter_expr": "query CONTAINS 'widget'", "data_state": state}
+    if entry == "mcp":
+        out = structured(asyncio.run(build_server().call_tool("search_analytics", args)))
+        assert out["complete"] is False
+        assert out["rows_returned"] == (1 if clicks is None else 2)
+    else:
+        monkeypatch.setattr(sys, "argv", ["gsc_data", "--compare-previous", "--site", SITE,
+            "--start-date", args["start_date"], "--end-date", args["end_date"],
+            "--filter", args["filter_expr"], "--data-state", state])
+        assert gsc_data.main() == 0
+        out = json.loads(capsys.readouterr().out)
+    current, previous = rec.requests("searchAnalytics/query")
+    for body in (current, previous):
+        assert body["dimensions"] == []
+        assert body["dimensionFilterGroups"][0]["filters"][0]["expression"] == "widget"
+    assert [row["clicks"] for row in out["current"]["rows"]] == ([] if clicks is None else [clicks])
+    assert out["previous"]["rows"][0]["clicks"] == 70
+    assert out["requests_complete"] is True
+    assert out["date_coverage"] == "unverified"
+    assert out["comparison_status"] == status
+    if delta is None:
+        assert out["changes"] == {}
+    else:
+        assert out["changes"]["clicks_change_pct"] == delta
