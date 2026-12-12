@@ -211,12 +211,15 @@ def compare_periods(site_url, start_date, end_date, **kw):
     current = query(site_url, start_date=start, end_date=end, row_limit=1, **kw)
     previous = query(site_url, start_date=str(previous_start), end_date=str(previous_end), row_limit=1, **kw)
     result = {"current": current, "previous": previous, "days_per_period": size,
+              "requests_complete": True, "date_coverage": "unverified",
               "changes": {}, "comparison_status": "unavailable",
               "coverage": "Aggregate queries do not establish daily coverage within each requested period."}
     # Fresh aggregate queries cannot identify partial dates; only compare final data.
+    if not current["rows"] or not previous["rows"]:
+        return result
     if kw.get("data_state", "final") != "final":
         result["comparison_status"] = "partial_data_possible"
-    elif current["rows"] and previous["rows"]:
+    else:
         new, old = current["rows"][0], previous["rows"][0]
         result["changes"] = {
             **{f"{key}_change_pct": round((new[key] - old[key]) / old[key] * 100, 2)
@@ -225,7 +228,7 @@ def compare_periods(site_url, start_date, end_date, **kw):
         }
         if "position" in new and "position" in old:
             result["changes"]["position_change"] = round(new["position"] - old["position"], 4)
-        result["comparison_status"] = "ok"
+        result["comparison_status"] = "provisional"
     return result
 
 
