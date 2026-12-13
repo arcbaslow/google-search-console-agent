@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Legacy OAuth credentials saved with only a refresh token no longer fail with `KeyError: 'token'`; the first call fetches an access token and stores it.
+
 - The host gate is called as `gate("default")`, the key of the connector's Search Console write window. `WRITE_CONTRACT = 2`; `register_writes` raises `TypeError("gate must accept the key")` for a gate that cannot take one argument.
 
 - Add the write tool `submit_sitemap`: 1 to 10 sitemap URLs, a dry run that reads the live sitemap list and one confirm token for the list. The confirmed call submits the URLs in order, never retries, and stops at the first failure with `submitted`, `failed_url` and `not_attempted`; a changed `lastSubmitted` on any listed entry is `conflict`.

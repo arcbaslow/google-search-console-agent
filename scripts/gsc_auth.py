@@ -106,7 +106,7 @@ def refresh_if_needed(creds_dict: dict[str, Any]) -> dict[str, Any]:
     from google.oauth2.credentials import Credentials
 
     creds = Credentials(
-        token=creds_dict["token"],
+        token=creds_dict.get("token"),
         refresh_token=creds_dict["refresh_token"],
         token_uri=creds_dict["token_uri"],
         client_id=creds_dict["client_id"],
