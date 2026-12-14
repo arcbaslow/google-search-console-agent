@@ -1,16 +1,6 @@
----
-name: gsc-search-analytics
-description: "Top GSC search analytics dimensions: queries, pages, devices, countries, search appearance, time-series. Returns clicks / impressions / CTR / position over a configurable window. Use when user says 'top queries', 'top pages', 'organic traffic', 'why are clicks dropping'."
-user-invokable: true
-argument-hint: "<site> [queries|pages|devices|countries|trends|appearance] [--days N] [--rows N] [--start-row N] [--filter 'query CONTAINS pricing'] [--search-type web|image|video|news|discover|googleNews]"
-license: MIT
-metadata:
-  author: arcbaslow
-  version: "0.1.0"
-  category: gsc
----
-
 # GSC: Search Analytics
+
+**Usage:** `/gsc queries|pages|devices|countries|trends|appearance <site> [--days N] [--rows N] [--start-row N] [--filter 'query CONTAINS pricing'] [--search-type web|image|video|news|discover|googleNews]`
 
 Backed by `searchanalytics.query`. All commands accept a domain
 (`example.com`), a domain property (`sc-domain:example.com`), or a

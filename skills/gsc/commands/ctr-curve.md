@@ -1,21 +1,11 @@
----
-name: gsc-ctr-curve
-description: "Compare per-query observed CTR to the position-based CTR curve. Surfaces queries with weak click-through for their average rank - a candidate for intent and SERP review. Triggers: 'low ctr', 'why is ctr low', 'title tag', 'meta description optimization'."
-user-invokable: true
-argument-hint: "<site> [--days N] [--max-queries N]"
-license: MIT
-metadata:
-  author: arcbaslow
-  version: "0.1.0"
-  category: gsc
----
-
 # GSC: CTR vs Position Curve
+
+**Usage:** `/gsc ctr <site> [--days N] [--max-queries N]`
 
 For each query in the top set, compare observed CTR to the
 position-CTR curve baked into `scripts/gsc_benchmarks.py`. The curve
 is a legacy heuristic for positions 1-20 with unverified composite
-provenance. Published studies differ; see [the roadmap](../../docs/ROADMAP.md).
+provenance. Published studies differ; see [the roadmap](../../../docs/ROADMAP.md).
 It is not a current population estimate or a forecast of extra clicks.
 
 Review intent, brand/device mix and SERP features before proposing a title

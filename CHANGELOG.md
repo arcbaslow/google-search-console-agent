@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Breaking for plugin users: the plugin ships one skill, `gsc`. The separate `gsc-*` skills are now files under `skills/gsc/commands/`, so direct commands such as `/gsc-audit` are gone; use `/gsc audit`.
+
+- `AGENTS.md` is a short shared guide that `CLAUDE.md` and `GEMINI.md` import. The command tables moved to `docs/COMMANDS.md` and the behaviour notes to `docs/BEHAVIOR.md`.
+
+- Legacy OAuth credentials saved with only a refresh token no longer fail with `KeyError: 'token'`; the first call fetches an access token and stores it.
+
 - The host gate is called as `gate("default")`, the key of the connector's Search Console write window. `WRITE_CONTRACT = 2`; `register_writes` raises `TypeError("gate must accept the key")` for a gate that cannot take one argument.
 
 - Add the write tool `submit_sitemap`: 1 to 10 sitemap URLs, a dry run that reads the live sitemap list and one confirm token for the list. The confirmed call submits the URLs in order, never retries, and stops at the first failure with `submitted`, `failed_url` and `not_attempted`; a changed `lastSubmitted` on any listed entry is `conflict`.

@@ -154,7 +154,7 @@ Open PageRank requires a new OPR key in `OPENPAGERANK_V1_API_KEY`; Tranco can ru
 
 ### Agent workflow
 
-The [router](skills/gsc/SKILL.md) exposes `/gsc audit`, `/gsc queries`, `/gsc cwv`, `/gsc pagespeed`, `/gsc inspect` and other commands. The [Python command reference](AGENTS.md) lets other runtimes run the same adapters.
+The [router](skills/gsc/SKILL.md) exposes `/gsc audit`, `/gsc queries`, `/gsc cwv`, `/gsc pagespeed`, `/gsc inspect` and other commands. The [Python command reference](docs/COMMANDS.md) lets other runtimes run the same adapters.
 
 ### Sitemap and site management
 

@@ -1,5 +1,7 @@
 """Tests for gsc_auth helpers (no network)."""
 
+import datetime
+
 import gsc_auth
 import pytest
 
@@ -59,3 +61,26 @@ def test_get_credentials_raises_when_nothing_resolves(monkeypatch, tmp_cache_dir
     with pytest.raises(gsc_auth.AuthRequiredError) as excinfo:
         gsc_auth.get_credentials()
     assert "gcloud auth application-default login" in excinfo.value.hint
+
+
+def test_legacy_credentials_refresh_when_file_has_no_access_token(monkeypatch, tmp_cache_dir):
+    def _refresh(self, request):
+        assert self.refresh_token == "r"
+        self.token = "new-token"
+        self.expiry = datetime.datetime(2099, 1, 1)
+
+    monkeypatch.setattr("google.oauth2.credentials.Credentials.refresh", _refresh)
+    gsc_auth._save_credentials(
+        {
+            "refresh_token": "r",
+            "token_uri": "u",
+            "client_id": "c",
+            "client_secret": "s",
+            "scopes": gsc_auth.SCOPES_READ,
+        }
+    )
+
+    creds = gsc_auth._legacy_credentials(write=False)
+
+    assert creds.token == "new-token"
+    assert gsc_auth._load_credentials()["token"] == "new-token"

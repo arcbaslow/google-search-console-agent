@@ -1,16 +1,6 @@
----
-name: gsc-url-inspect
-description: "Per-URL inspection via GSC's URL Inspection API. Indexing state, last crawl, rich results coverage, page fetch state, canonical resolution. Quota-heavy - one URL per call. Use when user says 'is this URL indexed', 'why isn't this page indexed', 'rich results status'."
-user-invokable: true
-argument-hint: "<site> <url> [--lang en-US]"
-license: MIT
-metadata:
-  author: arcbaslow
-  version: "0.1.0"
-  category: gsc
----
-
 # GSC: URL Inspection
+
+**Usage:** `/gsc inspect <site> <url> [--lang en-US]`
 
 `urlInspection.index.inspect` returns Google's indexed-version analysis.
 It does not perform the UI's live-URL test. The response includes:

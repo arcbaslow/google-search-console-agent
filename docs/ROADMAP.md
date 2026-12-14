@@ -273,9 +273,9 @@ recorded above. This section preserves the initial comparison.
 
 ### Instruction drift and open questions
 
-AGENTS.md is the shared guide; CLAUDE.md and GEMINI.md deliberately refer
-to it rather than duplicate it. Keep all three and update them together
-when CLI behavior changes. Confirmed drift: README's prompt warning;
+AGENTS.md is the shared guide; CLAUDE.md and GEMINI.md import it. CLI
+behavior is described once, in COMMANDS.md and BEHAVIOR.md. Drift found
+before that split: README's prompt warning;
 PSI skill/agent promised raw CLI data which was dropped; SETUP calls `/gsc
 audit` LLM-driven despite the skill invoking the deterministic script;
 the router omits site CRUD from its routing table; the overview agent says

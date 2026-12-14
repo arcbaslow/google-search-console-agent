@@ -1,6 +1,6 @@
 ---
 name: gsc
-description: "Multi-agent toolkit for Google Search Console. Read side: search analytics (queries / pages / devices / countries / time-series), CTR-vs-position curve checks, sitemap inventory and error counts, URL inspection (indexing state, last crawl, rich results), origin-level Core Web Vitals via CrUX, per-URL PageSpeed Insights / Lighthouse. Write side: submit and delete sitemaps. Triggers on: gsc, search console, organic search, ctr, indexing, sitemap, core web vitals, lcp, inp, cls, lighthouse, pagespeed."
+description: "Multi-agent toolkit for Google Search Console. Read side: search analytics (queries / pages / devices / countries / time-series), CTR-vs-position curve checks, sitemap inventory and error counts, URL inspection (indexing state, last crawl, rich results), origin-level Core Web Vitals via CrUX, per-URL PageSpeed Insights / Lighthouse. Write side: submit and delete sitemaps. Triggers on: gsc, search console, organic search, ctr, indexing, sitemap, core web vitals, lcp, inp, cls, lighthouse, pagespeed, seo audit, backlinks, domain authority, security headers, structured data, json-ld, organic traffic or clicks dropping, top queries, top pages, title tags, meta descriptions."
 user-invokable: true
 argument-hint: "[command] [site-or-url] [options]"
 license: MIT
@@ -24,75 +24,32 @@ plus the two adjacent APIs (PageSpeed Insights and Chrome UX Report).
 All data flows through Google's own ADC auth - no user-registered
 OAuth client and no service account required.
 
-## Quick Reference
+## Commands
 
-Read commands:
+`commands/…` means: read that file in this skill's directory and follow it. Load only the one you need.
 
-| Command | What it does |
-|---------|-------------|
-| `/gsc audit <site>` | Deterministic parallel adapter audit, benchmarks, markdown output by default |
-| `/gsc queries <site>` | Top queries by clicks/impressions/CTR/position |
-| `/gsc pages <site>` | Top landing pages |
-| `/gsc devices <site>` | Mobile / desktop / tablet split |
-| `/gsc countries <site>` | Country breakdown |
-| `/gsc trends <site>` | Time-series over the last 90 days |
-| `/gsc ctr <site>` | CTR-vs-position curve check for top queries |
-| `/gsc inspect <site> <url>` | URL Inspection (indexing state, last crawl, rich results) |
-| `/gsc cwv <site>` | Core Web Vitals via CrUX (origin-level) |
-| `/gsc pagespeed <url>` | PageSpeed Insights (per-URL Lighthouse) |
-| `/gsc sitemaps <site>` | List sitemaps and their error / warning counts |
-| `/gsc backlinks <domain>` | Domain authority via Tranco + Open PageRank (free) |
-| `/gsc page-experience <host>` | Mozilla Observatory + SSL Labs + local header probe |
-| `/gsc structured-data <site>` | Sitemap-wide JSON-LD validation |
-| `/gsc benchmarks` | Inspect bundled CWV thresholds and the CTR-by-position curve |
+| Command | What it does | How |
+|---------|--------------|-----|
+| `audit <site>` | Deterministic parallel audit, markdown by default | `commands/audit.md` |
+| `queries` / `pages` / `devices` / `countries` / `trends` / `appearance <site>` | Search analytics by that dimension; trends cover 90 days | `commands/search-analytics.md` |
+| `ctr <site>` | CTR against the position curve for top queries | `commands/ctr-curve.md` |
+| `inspect <site> <url>` | Indexing state, last crawl, rich results | `commands/url-inspect.md` |
+| `cwv <site>` | Origin-level Core Web Vitals (CrUX) | `commands/core-web-vitals.md` |
+| `pagespeed <url>` | Per-URL Lighthouse | `commands/pagespeed.md` |
+| `sitemaps <site>` | Sitemaps with error and warning counts | `commands/sitemaps.md` |
+| `backlinks <domain>` | Domain authority: Tranco and Open PageRank | `commands/backlinks.md` |
+| `page-experience <host>` | Observatory, SSL Labs, header probe | `commands/page-experience.md` |
+| `structured-data <site>` / `<url>` | JSON-LD checks | `commands/structured-data.md` |
+| `benchmarks` | CWV thresholds and the CTR curve | `python scripts/gsc_benchmarks.py` |
+| `auth` / `sites` | Print the gcloud command / list properties | `python scripts/gsc_auth.py --adc` / `--sites` |
 
-Write commands (need the `webmasters` scope, not `.readonly`):
+Writes, which need the `webmasters` scope and a `y/N`: `submit-sitemap <site> <feedpath>`,
+`delete-sitemap <site> <feedpath>`, `add-site <site>`, `delete-site <site>`. All four follow
+`commands/sitemaps.md`.
 
-| Command | What it does |
-|---------|-------------|
-| `/gsc submit-sitemap <site> <feedpath>` | Submit a sitemap |
-| `/gsc delete-sitemap <site> <feedpath>` | Delete a sitemap |
-| `/gsc add-site <site>` | Add a property |
-| `/gsc delete-site <site>` | Remove a property |
-
-Auth:
-
-| Command | What it does |
-|---------|-------------|
-| `/gsc auth` | Print the gcloud command to authenticate (or run OAuth fallback) |
-| `/gsc sites` | List accessible Search Console properties |
-
-## Command Routing
-
-| Input | Route to |
-|-------|----------|
-| `audit <site>` | gsc-audit skill |
-| `queries <site>` / `pages <site>` / `devices <site>` / `countries <site>` / `trends <site>` | gsc-search-analytics skill |
-| `ctr <site>` | gsc-ctr-curve skill |
-| `inspect <site> <url>` | gsc-url-inspect skill |
-| `cwv <site>` | gsc-core-web-vitals skill |
-| `pagespeed <url>` | gsc-pagespeed skill |
-| `sitemaps <site>` / `submit-sitemap` / `delete-sitemap` / `add-site` / `delete-site` | gsc-sitemaps skill |
-| `backlinks <domain>` | gsc-backlinks skill |
-| `page-experience <host>` | gsc-page-experience skill |
-| `structured-data <site>` / `<url>` | gsc-structured-data skill |
-| `benchmarks ...` | Run `python scripts/gsc_benchmarks.py` |
-| `auth` | Run `python scripts/gsc_auth.py --adc` (or `--oauth` as fallback) |
-| `sites` | Run `python scripts/gsc_auth.py --sites` |
-
-## Natural Language Routing
-
-- "Why am I losing traffic?" -> gsc-search-analytics (time-series + queries/pages)
-- "Which queries should we improve titles on?" -> gsc-ctr-curve
-- "Is this URL indexed?" -> gsc-url-inspect
-- "How's our Core Web Vitals?" -> gsc-core-web-vitals
-- "Audit this PDP for performance" -> gsc-pagespeed
-- "Are my sitemaps healthy?" -> gsc-sitemaps
-- "Who's linking to us / how authoritative are we vs competitors" -> gsc-backlinks
-- "Are our security headers / HTTPS OK" -> gsc-page-experience
-- "Are our rich-results valid across the site" -> gsc-structured-data
-- "Full health check" -> gsc-audit
-- "Compare against the industry" -> gsc-benchmarks (or part of gsc-audit)
+For a question without a command, pick the row that answers it: "why am I losing traffic" is
+`trends` plus `queries` and `pages`, "which titles should we improve" is `ctr`, "is this URL
+indexed" is `inspect`, "full health check" is `audit`.
 
 ## Authentication
 
@@ -171,3 +128,8 @@ After any analysis command, offer:
 
 - "Want the full audit? Use `/gsc audit <site>`"
 - "Want per-URL CWV instead of origin-level? Use `/gsc pagespeed <url>`"
+
+## Before interpreting results
+
+Read the matching section of [docs/BEHAVIOR.md](../../docs/BEHAVIOR.md). Missing data is not zero, top
+rows are not a full export, and JSON-LD verdicts are not rich-result eligibility.

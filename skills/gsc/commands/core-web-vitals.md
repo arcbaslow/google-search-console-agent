@@ -1,16 +1,6 @@
----
-name: gsc-core-web-vitals
-description: "Origin-level Core Web Vitals from the Chrome UX Report (CrUX) API. LCP, INP, CLS, FCP, TTFB at p75 over the last 28 days, classified against Google's official good / needs-improvement / poor thresholds. Optional 25-week weekly history. For per-URL deep dives use gsc-pagespeed."
-user-invokable: true
-argument-hint: "<site> [--form-factor PHONE|DESKTOP|TABLET|ALL_FORM_FACTORS] [--history] [--url <single-url>]"
-license: MIT
-metadata:
-  author: arcbaslow
-  version: "0.1.0"
-  category: gsc
----
-
 # GSC: Core Web Vitals
+
+**Usage:** `/gsc cwv <site> [--form-factor PHONE|DESKTOP|TABLET|ALL_FORM_FACTORS] [--history] [--url <single-url>]`
 
 CrUX is the source of the public field data Google uses in Search
 Console's own Core Web Vitals report. Origin-level data covers the
@@ -56,7 +46,7 @@ available only for a subset of high-traffic pages.
 - Snapshot is a rolling 28-day window; history defaults to 25 periods (up to 40) at weekly
   resolution.
 - Per-URL data is only available for URLs with enough sampled visits.
-  Use `gsc-pagespeed` if you need per-URL synthetic Lighthouse data
+  Use `/gsc pagespeed` if you need per-URL synthetic Lighthouse data
   for a low-traffic page.
 
 ## After analysis
