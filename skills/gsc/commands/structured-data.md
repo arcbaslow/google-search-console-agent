@@ -1,16 +1,6 @@
----
-name: gsc-structured-data
-description: "Sample static HTML and check JSON-LD presence and limited top-level fields. Report retired rich-result types, unchecked contexts and fetch failures without using URL Inspection quota."
-user-invokable: true
-argument-hint: "<url> | <site> [--sample N]"
-license: MIT
-metadata:
-  author: arcbaslow
-  version: "0.2.0"
-  category: gsc
----
-
 # GSC: Structured Data
+
+**Usage:** `/gsc structured-data <url> | <site> [--sample N]`
 
 Fetch a bounded sitemap sample or a single page and check JSON-LD in its
 static HTML. These checks use no Search Console API or URL Inspection quota.

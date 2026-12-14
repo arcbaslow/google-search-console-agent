@@ -1,16 +1,6 @@
----
-name: gsc-backlinks
-description: "Domain authority and competitor comparison via two free data sources: Open PageRank (PR-style 0-10 score, free API key) and Tranco top-1M (no key). Surfaces how strong a domain is vs the competitors you care about. For literal backlink lists see the Common Crawl roadmap note in the README."
-user-invokable: true
-argument-hint: "<domain> [--competitors a.com,b.com,c.com] [--tranco-only]"
-license: MIT
-metadata:
-  author: arcbaslow
-  version: "0.2.0"
-  category: gsc
----
-
 # GSC: Backlinks / Domain Authority
+
+**Usage:** `/gsc backlinks <domain> [--competitors a.com,b.com,c.com] [--tranco-only]`
 
 GSC's own UI does not expose link graph data via API. This skill fills
 the hole with two free sources that, combined, answer the question
@@ -92,7 +82,7 @@ the primary domain exactly when comparing ranks.
 
 Open PageRank uses the current POST API and a newly issued OPR key.
 Legacy environment keys are never transferred to the new host.
-See [the roadmap](../../docs/ROADMAP.md) for endpoint and terms evidence. Tranco data
+See [the roadmap](../../../docs/ROADMAP.md) for endpoint and terms evidence. Tranco data
 has upstream attribution and license conditions; downloaded lists are not
 covered by this repository's MIT license.
 

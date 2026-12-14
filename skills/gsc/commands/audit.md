@@ -1,16 +1,6 @@
----
-name: gsc-audit
-description: "Full GSC audit. Profiles the property, pulls search analytics, runs the CTR-vs-position curve check, fetches Core Web Vitals via CrUX, checks sitemap health, and renders a benchmarked markdown report. Use when user says 'audit', 'full SEO check', 'analyze my Search Console'."
-user-invokable: true
-argument-hint: "<site> [--days N] [--form-factor PHONE|DESKTOP|ALL_FORM_FACTORS] [--with-history] [--format md|html|pdf] [--output PATH]"
-license: MIT
-metadata:
-  author: arcbaslow
-  version: "0.1.0"
-  category: gsc
----
-
 # Full GSC Audit
+
+**Usage:** `/gsc audit <site> [--days N] [--form-factor PHONE|DESKTOP|ALL_FORM_FACTORS] [--with-history] [--format md|html|pdf] [--output PATH]`
 
 ## Process
 

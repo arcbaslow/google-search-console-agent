@@ -271,7 +271,7 @@ and `unsupported` for retired FAQPage/HowTo rich results. It cannot guarantee
 Google eligibility. `urls_analyzed` counts successful fetches; compare that
 with `urls_attempted` and `fetch_failures` before interpreting coverage.
 Invalid JSON remains visible in the block verdict rollup. See the
-[structured-data skill](../skills/gsc-structured-data/SKILL.md).
+[structured-data command](../skills/gsc/commands/structured-data.md).
 
 ## Domain request limits
 
@@ -344,9 +344,11 @@ sitemap list. Cancelled or failed API calls leave cached entries unchanged;
 unrelated properties and URL Inspection caches are preserved.
 
 All CLI writes still show resolved targets and require `y/N`. The MCP
-`delete_sitemap` tool uses a dry run and a single-use confirm token instead, and
-drops that property's cached sitemap list whenever its delete request was sent,
-whatever the outcome. If local cache
+`submit_sitemap` and `delete_sitemap` tools use a dry run and a single-use
+confirm token instead; show the dry run to the user and wait for their yes.
+Both drop that property's cached sitemap list once a request was sent, whatever
+the outcome, except when a multi-sitemap submit stops at a later URL before
+sending it. If local cache
 invalidation fails after the API succeeds, the success status is preserved
 with `cache_warning`; surface it and do not repeat the remote write. Cache
 invalidation does not guarantee upstream read-after-write consistency or

@@ -1,16 +1,6 @@
----
-name: gsc-sitemaps
-description: "List, submit, or delete sitemaps on a Search Console property. List is read-only; submit and delete require the webmasters scope. Use when user says 'sitemap', 'submit a sitemap', 'sitemap errors'."
-user-invokable: true
-argument-hint: "<site> [list|submit <feedpath>|delete <feedpath>|get <feedpath>]"
-license: MIT
-metadata:
-  author: arcbaslow
-  version: "0.1.0"
-  category: gsc
----
-
 # GSC: Sitemaps
+
+**Usage:** `/gsc sitemaps <site> [list|submit <feedpath>|delete <feedpath>|get <feedpath>]`
 
 GSC tracks every registered sitemap's last submission time, last
 download time, indexed-URL counts, and error / warning counts.
