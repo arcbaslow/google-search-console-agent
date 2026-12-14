@@ -380,7 +380,7 @@ def search_analytics(
             site, start_date, end_date, search_type=search_type, data_state=data_state,
             filter_expr=filter_expr, scope=scope)
         returned = len(result["current"]["rows"]) + len(result["previous"]["rows"])
-        return {**result, "rows_returned": returned, "complete": True}
+        return {**result, "rows_returned": returned, "complete": False}
     limit = _limit(limit, SEARCH_ANALYTICS_MAX)
     if dimensions is None:
         dimensions = [] if scope == "generativeAi" else ["query"]
@@ -874,7 +874,7 @@ TOOLS: tuple[ToolSpec, ...] = (
         "device. Filter by those dimensions except date. Overall includes AI. Comparison requires overall. filter_expr is \"<dimension> <op> <value>\" "
         "with op =, !=, CONTAINS, NOT_CONTAINS, INCLUDING_REGEX or EXCLUDING_REGEX. "
         "compare_previous returns aggregate totals against the adjacent equal period and needs "
-        "both dates, no dimensions and start_row 0. Rows are the top rows Search Console "
+        "both dates, no dimensions and start_row 0. Aggregate changes are provisional because daily coverage is unverified. Rows are the top rows Search Console "
         "returns, not an exhaustive export: limit defaults to 100, maximum 500; use "
         "next_start_row as start_row for the next page. Read-only.",
         search_analytics,

@@ -110,7 +110,7 @@ def test_overall_comparison_position(search_type, current, previous, monkeypatch
     monkeypatch.setattr(gsc_data, "_get_service", lambda: service)
     result = gsc_mcp.search_analytics(SITE, scope="overall", search_type=search_type,
                                       compare_previous=True, **DATES)
-    assert result["comparison_status"] == "ok"
+    assert result["comparison_status"] == "provisional"
     assert result["current"]["rows"] == [metrics | current]
     assert result["previous"]["rows"] == [metrics | previous]
     expected = {"clicks_change_pct": 0, "impressions_change_pct": 0,
