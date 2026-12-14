@@ -1,16 +1,6 @@
----
-name: gsc-page-experience
-description: "Security and TLS posture of a site. Mozilla Observatory grade (A+ to F based on security headers + cookie / CSP rules), SSL Labs grade (A+ to F TLS configuration), and a local header probe (HSTS, CSP, X-Content-Type, X-Frame-Options, Referrer-Policy, Permissions-Policy). These are security diagnostics, not a measure of ranking impact."
-user-invokable: true
-argument-hint: "<host> [--headers|--observatory|--ssl]"
-license: MIT
-metadata:
-  author: arcbaslow
-  version: "0.2.0"
-  category: gsc
----
-
 # GSC: Page Experience
+
+**Usage:** `/gsc page-experience <host> [--headers|--observatory|--ssl]`
 
 Three free signals - none needing an API key.
 

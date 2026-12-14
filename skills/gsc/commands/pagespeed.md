@@ -1,16 +1,6 @@
----
-name: gsc-pagespeed
-description: "PageSpeed Insights / Lighthouse pass for a single URL. Returns lab and field CWV plus Lighthouse SEO, accessibility, best-practices, and performance scores. The right tool for per-page deep-dives. For origin-level field data use gsc-core-web-vitals."
-user-invokable: true
-argument-hint: "<url> [--strategy mobile|desktop] [--categories performance,seo,accessibility,best-practices] [--locale en] [--raw]"
-license: MIT
-metadata:
-  author: arcbaslow
-  version: "0.1.0"
-  category: gsc
----
-
 # GSC: PageSpeed Insights
+
+**Usage:** `/gsc pagespeed <url> [--strategy mobile|desktop] [--categories performance,seo,accessibility,best-practices] [--locale en] [--raw]`
 
 PSI runs Lighthouse against a URL in real time and returns:
 
